@@ -1,0 +1,32 @@
+groups:
+  - name: invokeai_vm_alerts
+    rules:
+      # Alert when less than 15% disk space remains on /var/datalake or root filesystem
+      - alert: DiskAlmostFull
+        expr: (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs"}) < 0.15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk space low on {{ $labels.mountpoint }}"
+          description: "Available space on {{ $labels.mountpoint }} is below 15% (current: {{ $value | humanizePercentage }})."
+
+      # Alert when GPU VRAM stays high (> 12 GiB) while GPU utilization is idle (< 5%) for 15 minutes
+      - alert: GpuMemoryHighWhileIdle
+        expr: DCGM_FI_DEV_FB_USED > 12288 and DCGM_FI_DEV_GPU_UTIL < 5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU VRAM remains allocated while GPU is idle"
+          description: "GPU {{ $labels.gpu }} has {{ $value }} MiB VRAM allocated with < 5% utilization for 15 minutes. Check InvokeAI VRAM cache/unload settings."
+
+      # Alert when GPU temperature exceeds 85°C for 5 minutes
+      - alert: GpuHot
+        expr: DCGM_FI_DEV_GPU_TEMP > 85
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GPU temperature above 85°C"
+          description: "GPU {{ $labels.gpu }} temperature is {{ $value }}°C (> 85°C threshold)."

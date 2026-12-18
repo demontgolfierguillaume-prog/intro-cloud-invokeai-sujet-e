@@ -1,0 +1,66 @@
+{
+	# Email used by Let's Encrypt ACME when deploying on a public domain
+	email {$ACME_EMAIL}
+	# Fallback SNI when clients connect via IP address (no TLS SNI sent by RFC 6066)
+	default_sni {$DOMAIN}
+	# Ensure rate_limit executes before reverse_proxy
+	order rate_limit before reverse_proxy
+}
+
+# Listens on {$DOMAIN}:{$HTTPS_PORT} (e.g. 10.3.52.69:8443 on the shared school VM,
+# or invoke.example.edu:443 in production).
+# For an internal IP (RFC1918), `tls internal` uses Caddy's built-in local CA.
+# For a public DNS domain on port 443, comment out `tls internal` to enable automatic Let's Encrypt TLS.
+https://{$DOMAIN}:{$HTTPS_PORT} {
+	tls internal
+
+	# Request body limit (25 MB for image uploads / img2img / ControlNet inputs)
+	request_body {
+		max_size 25MB
+	}
+
+	# Sliding-window rate limits per client IP (tuned for InvokeAI v7 SPA + multi-user NAT):
+	# - Strict limit on authentication endpoints (brute-force protection)
+	# - Moderate limit on generation enqueue endpoints (GPU abuse protection)
+	# - Generous limit on general UI/API/thumbnails so the SPA never triggers false 429s
+	rate_limit {
+		zone auth_per_ip {
+			match {
+				path /api/v1/auth/*
+			}
+			key {remote_host}
+			events 30
+			window 1m
+		}
+		zone enqueue_per_ip {
+			match {
+				path /api/v1/queue/*/enqueue*
+			}
+			key {remote_host}
+			events 60
+			window 1m
+		}
+		zone general_per_ip {
+			key {remote_host}
+			events 600
+			window 1m
+		}
+	}
+
+	# Security headers
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Reverse proxy to internal InvokeAI container (WebSocket & SSE streaming supported)
+	reverse_proxy invokeai:9090 {
+		health_uri /api/v1/app/version
+		health_interval 30s
+		health_timeout 5s
+		flush_interval -1
+	}
+}

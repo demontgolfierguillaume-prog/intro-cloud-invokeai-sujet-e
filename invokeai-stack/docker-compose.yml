@@ -1,0 +1,116 @@
+services:
+  invokeai:
+    image: ghcr.io/invoke-ai/invokeai:${INVOKEAI_TAG}
+    restart: unless-stopped
+    environment:
+      - INVOKEAI_ROOT=/invokeai
+      - CONTAINER_UID=${CONTAINER_UID:-1002}
+    volumes:
+      - ./invokeai:/invokeai
+    networks:
+      - app
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:9090/api/v1/app/version', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+  caddy:
+    build:
+      context: ./caddy
+      args:
+        CADDY_TAG: ${CADDY_TAG}
+    image: invokeai-usere-caddy:${CADDY_TAG}
+    restart: unless-stopped
+    depends_on:
+      invokeai:
+        condition: service_healthy
+    environment:
+      - DOMAIN=${DOMAIN}
+      - ACME_EMAIL=${ACME_EMAIL}
+      - HTTPS_PORT=${HTTPS_PORT:-8443}
+      - HTTP_PORT=${HTTP_PORT:-8080}
+    ports:
+      - "${HTTPS_PORT:-8443}:${HTTPS_PORT:-8443}"
+      - "${HTTPS_PORT:-8443}:${HTTPS_PORT:-8443}/udp"
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - app
+      - edge
+
+  dcgm-exporter:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:${DCGM_EXPORTER_TAG}
+    restart: unless-stopped
+    cap_add:
+      - SYS_ADMIN
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - mon
+
+  node-exporter:
+    image: prom/node-exporter:${NODE_EXPORTER_TAG}
+    restart: unless-stopped
+    command:
+      - "--path.rootfs=/host"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|run)($$|/)"
+    volumes:
+      - "/:/host:ro,rslave"
+    networks:
+      - mon
+
+  prometheus:
+    image: prom/prometheus:${PROMETHEUS_TAG}
+    restart: unless-stopped
+    depends_on:
+      - dcgm-exporter
+      - node-exporter
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    # Loopback-only: access via SSH tunnel `ssh -L 9091:127.0.0.1:9091 userE@10.3.52.69`
+    ports:
+      - "127.0.0.1:9091:9090"
+    networks:
+      - mon
+
+networks:
+  app:
+    driver: bridge
+  edge:
+    driver: bridge
+  mon:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+  prometheus_data:

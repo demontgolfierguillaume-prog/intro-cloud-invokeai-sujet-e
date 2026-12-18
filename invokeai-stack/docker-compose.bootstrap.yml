@@ -1,0 +1,12 @@
+# Bootstrap override — USE ONLY FOR INITIAL SETUP via SSH tunnel:
+#   ssh -L 9090:127.0.0.1:9090 userE@10.3.52.69
+#   docker compose -f docker-compose.yml -f docker-compose.bootstrap.yml up -d invokeai
+#
+# Once the Administrator account is created and .safetensors models are installed,
+# switch to normal production mode (NEVER keep this override active in prod):
+#   docker compose up -d
+
+services:
+  invokeai:
+    ports:
+      - "127.0.0.1:9090:9090"

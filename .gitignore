@@ -1,0 +1,20 @@
+# Environment files (never commit real .env)
+.env
+**/.env
+
+# InvokeAI runtime data (models, SQLite DB, user galleries)
+invokeai-stack/invokeai/models/
+invokeai-stack/invokeai/databases/
+invokeai-stack/invokeai/outputs/
+invokeai-stack/invokeai/nodes/
+invokeai-stack/invokeai/style_presets/
+invokeai-stack/invokeai/workflows/
+invokeai-stack/invokeai/text_embeddings/
+invokeai-stack/invokeai/*.db*
+!invokeai-stack/invokeai/invokeai.yaml
+
+# Office / OS temporary files
+~$*.docx
+*.tmp
+.DS_Store
+Thumbs.db

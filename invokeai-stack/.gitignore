@@ -1,0 +1,13 @@
+# Secrets / environment-specific overrides
+.env
+
+# Runtime data (models, SQLite DB, user galleries) — never commit to Git
+invokeai/models/
+invokeai/databases/
+invokeai/outputs/
+invokeai/nodes/
+invokeai/style_presets/
+invokeai/workflows/
+invokeai/text_embeddings/
+invokeai/*.db*
+!invokeai/invokeai.yaml
